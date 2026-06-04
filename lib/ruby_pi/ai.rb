@@ -2,6 +2,8 @@
 
 require_relative "ai/errors"
 require_relative "ai/usage"
+require_relative "ai/content"
+require_relative "ai/tools"
 require_relative "ai/messages"
 require_relative "ai/events"
 require_relative "ai/models"

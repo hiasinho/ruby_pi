@@ -4,9 +4,10 @@ This is the working implementation tracker for Ruby SDK support for Pi's multi-p
 
 ## Evidence Baseline
 
-- Current implementation is a gem skeleton: `lib/ruby_pi.rb` only requires `ruby_pi/version` and defines `RubyPi::Error`; `lib/ruby_pi/version.rb` only defines `RubyPi::VERSION`.
-- Current tests only assert that the version constant exists in `test/test_ruby_pi.rb`.
-- Code search over `lib/` and `test/` found no AI/provider implementation for OpenAI, Responses, Chat Completions, Together, streaming, complete, abort, usage, cache, reasoning, thinking, tools, images, validation, overflow, Unicode, model registry, or provider registry.
+- Current implementation includes the `RubyPi::AI` public API substrate: `stream`, `stream_simple`, `complete`, `complete_simple`, exact model lookup, request-option normalization, model/transport registry hooks, normalized messages/content/tools, stream/events, usage, and assistant results.
+- Current deterministic AI tests cover public API/request options plus normalized content, messages, events, usage, and stream finalization in `test/ruby_pi/ai/`.
+- Provider transports are not implemented yet: OpenAI Responses, OpenAI-compatible Chat Completions, and Together routing still require provider-specific request builders, serializers, stream parsers, HTTP/SSE/client adapters, live-test gates, and fake provider clients.
+- Remaining shared utilities still include abort primitives, replay transformer, validation/coercion, provider-specific parsing, cache/session helpers, overflow/Unicode/partial-JSON utilities, provider ID helpers, and curated model metadata.
 - `ruby_pi.gemspec` has no runtime dependencies yet. Any OpenAI/HTTP/SSE/JSON-schema dependency must be selected deliberately and preserve lazy provider loading.
 - Ultimate goal: implement `RubyPi::AI` as a spec-compatible multi-provider LLM API for OpenAI Responses, OpenAI-compatible Chat Completions, and Together routing, matching the normative behavior in `~/src/pi/specs/ai/*.md`. `RubyPi::Agent`, session-tree management, and coding-agent harness parity are out of scope for this tracker.
 
@@ -22,26 +23,31 @@ This is the working implementation tracker for Ruby SDK support for Pi's multi-p
   - Files implemented: `lib/ruby_pi.rb`, `lib/ruby_pi/ai.rb`, `lib/ruby_pi/ai/errors.rb`, `lib/ruby_pi/ai/request_options.rb`.
   - Tests implemented: `test/ruby_pi/ai/test_public_api.rb`, `test/ruby_pi/ai/test_request_options.rb`.
 
-- [ ] Define normalized AI domain objects before any provider transport.
-  - Completed substrate only: minimal `AssistantResult`, `Event`, and `Usage` objects exist, with assistant replay metadata fields (`provider`, `api`, requested `model`, routed `response_model`, `response_id`, `error_message`), stop reasons represented as strings, and usage counters for `input`, `output`, `cache_read`, `cache_write`, and `total_tokens`.
-  - Still pending: complete context/message/content block/domain model, text/thinking/image/tool-call/tool-result/tool-definition objects, costs, provider metadata, signatures (`text_signature`, `thinking_signature`, `thought_signature`), and validation of the full normalized shape.
-  - Stop reasons must cover at least `normal`, `tool_use`, `error`, and `aborted`; usage must expose `input`, `output`, `cache_read`, `cache_write`, and `total_tokens`; assistant metadata must keep the requested model distinct from streamed routed `response_model`.
-  - Files to plan: `lib/ruby_pi/ai/messages.rb`, `lib/ruby_pi/ai/content.rb`, `lib/ruby_pi/ai/tools.rb`, `lib/ruby_pi/ai/events.rb`, `lib/ruby_pi/ai/usage.rb`, `lib/ruby_pi/ai/request_options.rb`.
-  - Tests to plan: `test/ruby_pi/ai/test_messages.rb`, `test/ruby_pi/ai/test_content.rb`, `test/ruby_pi/ai/test_events.rb`, `test/ruby_pi/ai/test_usage.rb`.
+- [x] Define normalized AI domain objects before any provider transport.
+  - Completed: normalized message and content blocks for text, thinking, image, tool calls, and tool results are implemented and wired into `Message` and `AssistantResult` normalization.
+  - Completed: normalized tool definitions/results live in `lib/ruby_pi/ai/tools.rb`, and usage now supports provider-shape normalization plus a cost helper while retaining `input`, `output`, `cache_read`, `cache_write`, and `total_tokens` counters.
+  - Completed: assistant replay metadata fields (`provider`, `api`, requested `model`, routed `response_model`, `response_id`, `error_message`) remain distinct; stop reasons are represented as strings and cover substrate values including `stop`, `tool_use`, `error`, and `aborted`.
+  - Still pending for later priorities: provider metadata integration, signed-thinking/text signature provider rules (`text_signature`, `thinking_signature`, `thought_signature`), provider-specific parsing, and validation/coercion of the full normalized shape.
+  - Files implemented: `lib/ruby_pi/ai/messages.rb`, `lib/ruby_pi/ai/content.rb`, `lib/ruby_pi/ai/tools.rb`, `lib/ruby_pi/ai/events.rb`, `lib/ruby_pi/ai/usage.rb`, `lib/ruby_pi/ai/request_options.rb`.
+  - Tests implemented: `test/ruby_pi/ai/test_messages.rb`, `test/ruby_pi/ai/test_content.rb`, `test/ruby_pi/ai/test_events.rb`, `test/ruby_pi/ai/test_usage.rb`.
 
-- [ ] Implement the normalized event stream and final-result contract.
-  - Completed substrate only: `RubyPi::AI::Stream` is enumerable, stores/resolves a final assistant result, `complete` drains `stream`, simple helpers normalize prompts into the same dispatch path, and provider/request failures during top-level dispatch or stream draining produce normalized assistant error results.
-  - Still pending: full ordered text/thinking/tool-call content lifecycle parsing, stable tool-call content indexes, parsed streaming tool-call argument lifecycle, and cancellation/abort primitives.
-  - Deterministic stream contract coverage must assert text, thinking, and tool-call lifecycles; parsed tool-call argument objects during streaming; final assistant content matching the emitted lifecycle; and `complete` returning the final result produced by `stream`.
-  - Include abort/cancellation primitives from the start: immediate abort, mid-stream abort with retained partial content, post-stream abort check, provider abort forwarding, and follow-up replay safety for aborted assistant turns.
+- [x] Implement the normalized event stream and final-result contract substrate.
+  - Completed: `RubyPi::AI::Stream` is enumerable, stores/resolves a final assistant result, `complete` drains `stream`, simple helpers normalize prompts into the same dispatch path, and provider/request failures during top-level dispatch or stream draining produce normalized assistant error results.
+  - Completed: event helper constructors and stream lifecycle finalization now cover ordered text, thinking, and tool-call event lifecycles; stream finalization produces assistant content matching emitted lifecycle state.
+  - Completed: deterministic stream tests cover text/thinking/tool-call event lifecycle helpers, final assistant content, and `complete` returning the final result produced by `stream`.
+  - Still pending for later priorities: provider-specific stream parsing, stable provider tool-call content indexes across real transports, parsed streaming tool-call argument lifecycle from provider deltas, and cancellation/abort primitives.
+  - Include abort/cancellation primitives in future work: immediate abort, mid-stream abort with retained partial content, post-stream abort check, provider abort forwarding, and follow-up replay safety for aborted assistant turns.
   - Provider/request failures covered by stream specs should finalize as assistant error results with classifier-safe `error_message` text, not leak raw provider exceptions through normal stream consumption.
-  - Files to plan: `lib/ruby_pi/ai/stream.rb`, `lib/ruby_pi/ai/cancellation.rb`, `lib/ruby_pi/ai/simple_options.rb`.
-  - Tests to plan: `test/ruby_pi/ai/test_stream.rb`, `test/ruby_pi/ai/test_simple_options.rb`, `test/ruby_pi/ai/test_cancellation.rb`, `test/ruby_pi/ai/test_fake_provider_contract.rb`.
+  - Files implemented: `lib/ruby_pi/ai/stream.rb`, `lib/ruby_pi/ai/events.rb`.
+  - Files to plan: `lib/ruby_pi/ai/cancellation.rb`, provider-specific stream parser files.
+  - Tests implemented: `test/ruby_pi/ai/test_stream.rb`, `test/ruby_pi/ai/test_events.rb`.
+  - Tests to plan: `test/ruby_pi/ai/test_cancellation.rb`, `test/ruby_pi/ai/test_fake_provider_contract.rb`, provider parser stream tests.
 
 - [x] Deterministic substrate validation completed.
-  - Targeted AI tests passed: `bundle exec ruby -Itest test/ruby_pi/ai/test_public_api.rb test/ruby_pi/ai/test_request_options.rb` (8 runs, 22 assertions, 0 failures, 0 errors, 0 skips).
-  - Full test suite passed: `bundle exec rake test` (14 runs, 44 assertions, 0 failures, 0 errors, 0 skips).
-  - Lint passed: `bundle exec rubocop -a` (18 files inspected, no offenses detected).
+  - Initial targeted AI tests passed: `bundle exec ruby -Itest test/ruby_pi/ai/test_public_api.rb test/ruby_pi/ai/test_request_options.rb` (8 runs, 22 assertions, 0 failures, 0 errors, 0 skips).
+  - Initial full test suite passed: `bundle exec rake test` (14 runs, 44 assertions, 0 failures, 0 errors, 0 skips).
+  - Initial lint passed: `bundle exec rubocop -a` (18 files inspected, no offenses detected).
+  - Latest increment added deterministic tests for normalized content/messages/events/usage/stream in `test/ruby_pi/ai/test_content.rb`, `test_messages.rb`, `test_events.rb`, `test_usage.rb`, and `test_stream.rb`; rerun validation after this increment before provider transport work.
 
 ## Priority 1: Routing, Model Metadata, and Lazy Loading
 
@@ -85,10 +91,13 @@ This is the working implementation tracker for Ruby SDK support for Pi's multi-p
   - Tests to plan: `test/ruby_pi/ai/test_cache.rb`, `test/ruby_pi/ai/test_headers.rb`.
 
 - [ ] Add usage, total-token, pricing, and service-tier cost helpers.
-  - Scope: `total_tokens == input + output + cache_read + cache_write`; OpenAI Chat Completions cache read/write normalization; OpenAI Responses usage normalization; component cost calculation; Responses `flex`, default `priority`, and `gpt-5.5` priority multipliers.
+  - Completed substrate: `Usage` exposes normalized counters, provider-shape normalization, `total_tokens == input + output + cache_read + cache_write`, and a basic cost helper in `lib/ruby_pi/ai/usage.rb`, covered by `test/ruby_pi/ai/test_usage.rb`.
+  - Still pending: OpenAI Chat Completions cache read/write normalization, OpenAI Responses usage normalization, provider metadata pricing integration, component cost calculation beyond substrate inputs, Responses `flex`, default `priority`, and `gpt-5.5` priority multipliers.
   - Abort semantics: OpenAI Responses and OpenAI Completions aborts before a final usage event keep zero counters; Together may preserve positive usage/cost if emitted before abort finalization.
-  - Files to plan: `lib/ruby_pi/ai/usage.rb`, `lib/ruby_pi/ai/costs.rb`.
-  - Tests to plan: `test/ruby_pi/ai/test_usage.rb`, `test/ruby_pi/ai/test_costs.rb`, `test/ruby_pi/ai/test_tokens_on_abort.rb`.
+  - Files implemented: `lib/ruby_pi/ai/usage.rb`.
+  - Files to plan: `lib/ruby_pi/ai/costs.rb`.
+  - Tests implemented: `test/ruby_pi/ai/test_usage.rb`.
+  - Tests to plan: `test/ruby_pi/ai/test_costs.rb`, `test/ruby_pi/ai/test_tokens_on_abort.rb`.
 
 - [ ] Add deterministic edge-case utilities.
   - Scope: public context-overflow classifier, Unicode surrogate sanitizer, partial JSON parser, data URL builder, deterministic short hash, provider ID sanitizers, text signature parsing.
