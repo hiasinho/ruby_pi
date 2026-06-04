@@ -12,33 +12,45 @@ This is the working implementation tracker for Ruby SDK support for Pi's multi-p
 
 ## Priority 0: Core AI SDK Substrate
 
-- [ ] Establish the `RubyPi::AI` namespace and public API surface.
-  - Scope: `stream`, `stream_simple`, `complete`, `complete_simple`, model lookup, request options, errors, and Ruby snake_case option names with Pi-style aliases where compatibility materially helps.
-  - Normalize Ruby aliases for spec option names including `sessionId`/`session_id`, `serviceTier`/`service_tier`, `reasoningEffort`/`reasoning_effort`, `cacheRetention`/`cache_retention`, `toolChoice`/`tool_choice`, `onPayload`/`on_payload`, `maxRetries`/`max_retries`, `maxTokens`/`max_tokens`, and API-key overrides.
-  - Nil request options must omit provider payload fields where the source specs use `undefined`, including temperature and optional token/reasoning/cache settings.
-  - Files to plan: `lib/ruby_pi.rb`, `lib/ruby_pi/ai.rb`, `lib/ruby_pi/ai/errors.rb`.
-  - Tests to plan: `test/ruby_pi/ai/test_public_api.rb`, `test/ruby_pi/ai/test_request_options.rb`.
+- [x] Resolved load-order substrate: `RubyPi::Error` is defined before `RubyPi::AI` error classes load during `require "ruby_pi"`.
+- [x] Implemented the initial public API substrate with registered transports and deterministic fake-transport tests, intentionally before real provider transports.
+
+- [x] Establish the `RubyPi::AI` namespace and public API surface.
+  - Completed: `stream`, `stream_simple`, `complete`, `complete_simple`, exact model lookup entrypoint (`get_model`/`model`), request options, and AI domain error classes are available from `require "ruby_pi"`.
+  - Completed: Ruby aliases for spec option names are normalized for `sessionId`/`session_id`, `serviceTier`/`service_tier`, `reasoningEffort`/`reasoning_effort`, `cacheRetention`/`cache_retention`, `toolChoice`/`tool_choice`, `onPayload`/`on_payload`, `maxRetries`/`max_retries`, `maxTokens`/`max_tokens`, and API-key overrides.
+  - Completed: nil request options are omitted from serialized request options via `RequestOptions#to_h`, including temperature and optional token/reasoning/cache settings.
+  - Files implemented: `lib/ruby_pi.rb`, `lib/ruby_pi/ai.rb`, `lib/ruby_pi/ai/errors.rb`, `lib/ruby_pi/ai/request_options.rb`.
+  - Tests implemented: `test/ruby_pi/ai/test_public_api.rb`, `test/ruby_pi/ai/test_request_options.rb`.
 
 - [ ] Define normalized AI domain objects before any provider transport.
-  - Scope: context, messages, content blocks, text, thinking, images, tool calls, tool results, tool definitions, assistant results, stop reasons, response IDs, response model metadata, usage, costs, stream events, request options, provider metadata, assistant replay metadata (`provider`, `api`, `model`, `error_message`), and block signatures (`text_signature`, `thinking_signature`, `thought_signature`).
+  - Completed substrate only: minimal `AssistantResult`, `Event`, and `Usage` objects exist, with assistant replay metadata fields (`provider`, `api`, requested `model`, routed `response_model`, `response_id`, `error_message`), stop reasons represented as strings, and usage counters for `input`, `output`, `cache_read`, `cache_write`, and `total_tokens`.
+  - Still pending: complete context/message/content block/domain model, text/thinking/image/tool-call/tool-result/tool-definition objects, costs, provider metadata, signatures (`text_signature`, `thinking_signature`, `thought_signature`), and validation of the full normalized shape.
   - Stop reasons must cover at least `normal`, `tool_use`, `error`, and `aborted`; usage must expose `input`, `output`, `cache_read`, `cache_write`, and `total_tokens`; assistant metadata must keep the requested model distinct from streamed routed `response_model`.
   - Files to plan: `lib/ruby_pi/ai/messages.rb`, `lib/ruby_pi/ai/content.rb`, `lib/ruby_pi/ai/tools.rb`, `lib/ruby_pi/ai/events.rb`, `lib/ruby_pi/ai/usage.rb`, `lib/ruby_pi/ai/request_options.rb`.
   - Tests to plan: `test/ruby_pi/ai/test_messages.rb`, `test/ruby_pi/ai/test_content.rb`, `test/ruby_pi/ai/test_events.rb`, `test/ruby_pi/ai/test_usage.rb`.
 
 - [ ] Implement the normalized event stream and final-result contract.
-  - Scope: enumerable stream events, final assistant result resolution, `complete` implemented by draining `stream`, `stream_simple`/`complete_simple` implemented as simple-option normalization into the same dispatch path, ordered text/thinking/tool-call lifecycle events, stable tool-call content indexes, normalized error results.
+  - Completed substrate only: `RubyPi::AI::Stream` is enumerable, stores/resolves a final assistant result, `complete` drains `stream`, simple helpers normalize prompts into the same dispatch path, and provider/request failures during top-level dispatch or stream draining produce normalized assistant error results.
+  - Still pending: full ordered text/thinking/tool-call content lifecycle parsing, stable tool-call content indexes, parsed streaming tool-call argument lifecycle, and cancellation/abort primitives.
   - Deterministic stream contract coverage must assert text, thinking, and tool-call lifecycles; parsed tool-call argument objects during streaming; final assistant content matching the emitted lifecycle; and `complete` returning the final result produced by `stream`.
   - Include abort/cancellation primitives from the start: immediate abort, mid-stream abort with retained partial content, post-stream abort check, provider abort forwarding, and follow-up replay safety for aborted assistant turns.
   - Provider/request failures covered by stream specs should finalize as assistant error results with classifier-safe `error_message` text, not leak raw provider exceptions through normal stream consumption.
   - Files to plan: `lib/ruby_pi/ai/stream.rb`, `lib/ruby_pi/ai/cancellation.rb`, `lib/ruby_pi/ai/simple_options.rb`.
   - Tests to plan: `test/ruby_pi/ai/test_stream.rb`, `test/ruby_pi/ai/test_simple_options.rb`, `test/ruby_pi/ai/test_cancellation.rb`, `test/ruby_pi/ai/test_fake_provider_contract.rb`.
 
+- [x] Deterministic substrate validation completed.
+  - Targeted AI tests passed: `bundle exec ruby -Itest test/ruby_pi/ai/test_public_api.rb test/ruby_pi/ai/test_request_options.rb` (8 runs, 22 assertions, 0 failures, 0 errors, 0 skips).
+  - Full test suite passed: `bundle exec rake test` (14 runs, 44 assertions, 0 failures, 0 errors, 0 skips).
+  - Lint passed: `bundle exec rubocop -a` (18 files inspected, no offenses detected).
+
 ## Priority 1: Routing, Model Metadata, and Lazy Loading
 
 - [ ] Add exact model registry and transport/provider registry.
-  - Scope: exact `(provider, model_id)` lookup, transport registry keyed by API names such as `openai-responses` and `openai-completions`, dispatch mismatch guards, provider/base URL preservation.
-  - Files to plan: `lib/ruby_pi/ai/models.rb`, `lib/ruby_pi/ai/registry.rb`, `lib/ruby_pi/ai/api_registry.rb`.
-  - Tests to plan: `test/ruby_pi/ai/test_models.rb`, `test/ruby_pi/ai/test_registry.rb`, `test/ruby_pi/ai/test_api_registry.rb`.
+  - Completed substrate: exact `(provider, model_id)` model lookup exists; transports can be registered/unregistered and dispatch can route via explicit `transport`, explicit `api`, or registered model `api` names such as `openai-responses` and `openai-completions`.
+  - Still pending: full provider registry abstraction, dispatch mismatch guards, provider/base URL preservation semantics, built-in provider registrations, and provider transports.
+  - Files implemented: `lib/ruby_pi/ai/models.rb`; registry substrate currently lives in `lib/ruby_pi/ai.rb`.
+  - Files to plan: `lib/ruby_pi/ai/registry.rb`, `lib/ruby_pi/ai/api_registry.rb`.
+  - Tests to plan: expand beyond current substrate coverage in `test/ruby_pi/ai/test_public_api.rb` with `test/ruby_pi/ai/test_models.rb`, `test/ruby_pi/ai/test_registry.rb`, `test/ruby_pi/ai/test_api_registry.rb`.
 
 - [ ] Register built-in providers lazily.
   - Scope: `require "ruby_pi"` must not load concrete provider modules or external SDKs; built-ins register lazy wrappers; concrete OpenAI/Together-compatible code loads only when dispatch invokes that transport.

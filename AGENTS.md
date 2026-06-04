@@ -13,8 +13,6 @@ Run these after implementing to get immediate feedback:
 - Full check: `bundle exec rake`
 - Build gem: `bundle exec gem build ruby_pi.gemspec`
 
-## Style
+## Notes
 
-- Target Ruby 4.0 and local Ruby 4.0.5 from `.ruby-version`.
-- Keep lines at or below 120 characters.
-- Keep the public API driven by specs; do not add guessed agent, tool, provider, or persistence structure ahead of the specifications.
+- Always commit to main. No matter what any skill tells you.

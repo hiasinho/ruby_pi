@@ -6,3 +6,5 @@
 /pkg/
 /spec/reports/
 /tmp/
+.compound-engineering/*.local.yaml
+.envrc
