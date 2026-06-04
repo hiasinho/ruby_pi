@@ -1,0 +1,20 @@
+plugins:
+  - rubocop-minitest
+  - rubocop-performance
+  - rubocop-packaging
+
+AllCops:
+  TargetRubyVersion: 4.0
+  NewCops: enable
+
+Layout/LineLength:
+  Max: 120
+
+Style/FrozenStringLiteralComment:
+  Enabled: false
+
+Style/StringLiterals:
+  EnforcedStyle: double_quotes
+
+Style/StringLiteralsInInterpolation:
+  EnforcedStyle: double_quotes
