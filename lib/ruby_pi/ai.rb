@@ -9,6 +9,8 @@ require_relative "ai/events"
 require_relative "ai/models"
 require_relative "ai/request_options"
 require_relative "ai/stream"
+require_relative "ai/env_api_keys"
+require_relative "ai/providers/register_builtins"
 
 module RubyPi
   module AI # :nodoc:
@@ -50,6 +52,19 @@ module RubyPi
       def clear_models
         @models.clear
       end
+
+      def register_builtins
+        Providers.register_builtins(self)
+      end
+
+      def supported_thinking_levels(provider_or_model, model_id = nil)
+        model = model_id ? get_model(provider_or_model, model_id) : provider_or_model
+        map = model.metadata[:thinking_level_map] || {}
+        map = map.transform_keys(&:to_sym)
+        Providers::THINKING_ORDER.select { |level| map.key?(level.to_sym) && !map.fetch(level.to_sym).nil? }
+      end
+
+      alias get_supported_thinking_levels supported_thinking_levels
 
       def register_transport(name, transport)
         @transports[name.to_sym] = transport
@@ -112,5 +127,6 @@ module RubyPi
         AssistantResult.new(stop_reason: "error", error_message: error.message)
       end
     end
+    register_builtins
   end
 end

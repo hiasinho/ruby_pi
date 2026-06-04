@@ -6,8 +6,8 @@ This is the working implementation tracker for Ruby SDK support for Pi's multi-p
 
 - Current implementation includes the `RubyPi::AI` public API substrate: `stream`, `stream_simple`, `complete`, `complete_simple`, exact model lookup, request-option normalization, model/transport registry hooks, normalized messages/content/tools, stream/events, usage, and assistant results.
 - Current deterministic AI tests cover public API/request options plus normalized content, messages, events, usage, and stream finalization in `test/ruby_pi/ai/`.
-- Provider transports are not implemented yet: OpenAI Responses, OpenAI-compatible Chat Completions, and Together routing still require provider-specific request builders, serializers, stream parsers, HTTP/SSE/client adapters, live-test gates, and fake provider clients.
-- Remaining shared utilities still include abort primitives, replay transformer, validation/coercion, provider-specific parsing, cache/session helpers, overflow/Unicode/partial-JSON utilities, provider ID helpers, and curated model metadata.
+- Provider transports are not implemented yet: OpenAI Responses, OpenAI-compatible Chat Completions, and Together routing still require provider-specific request builders, serializers, stream parsers, HTTP/SSE/client adapters, live-test gates, and fake provider clients. Built-in lazy transport wrappers currently raise clear unimplemented-transport errors.
+- Remaining shared utilities still include abort primitives, replay transformer, validation/coercion, provider-specific parsing, cache/session helpers, overflow/Unicode/partial-JSON utilities, and provider ID helpers.
 - `ruby_pi.gemspec` has no runtime dependencies yet. Any OpenAI/HTTP/SSE/JSON-schema dependency must be selected deliberately and preserve lazy provider loading.
 - Ultimate goal: implement `RubyPi::AI` as a spec-compatible multi-provider LLM API for OpenAI Responses, OpenAI-compatible Chat Completions, and Together routing, matching the normative behavior in `~/src/pi/specs/ai/*.md`. `RubyPi::Agent`, session-tree management, and coding-agent harness parity are out of scope for this tracker.
 
@@ -51,36 +51,38 @@ This is the working implementation tracker for Ruby SDK support for Pi's multi-p
 
 ## Priority 1: Routing, Model Metadata, and Lazy Loading
 
-- [ ] Add exact model registry and transport/provider registry.
-  - Completed substrate: exact `(provider, model_id)` model lookup exists; transports can be registered/unregistered and dispatch can route via explicit `transport`, explicit `api`, or registered model `api` names such as `openai-responses` and `openai-completions`.
-  - Still pending: full provider registry abstraction, dispatch mismatch guards, provider/base URL preservation semantics, built-in provider registrations, and provider transports.
-  - Files implemented: `lib/ruby_pi/ai/models.rb`; registry substrate currently lives in `lib/ruby_pi/ai.rb`.
-  - Files to plan: `lib/ruby_pi/ai/registry.rb`, `lib/ruby_pi/ai/api_registry.rb`.
-  - Tests to plan: expand beyond current substrate coverage in `test/ruby_pi/ai/test_public_api.rb` with `test/ruby_pi/ai/test_models.rb`, `test/ruby_pi/ai/test_registry.rb`, `test/ruby_pi/ai/test_api_registry.rb`.
+- [x] Add exact model registry and transport/provider registry.
+  - Completed: exact `(provider, model_id)` lookup, model registration, built-in model seeding, transport registration/unregistration, and dispatch by explicit `transport`, explicit `api`, or model `api` are in place.
+  - Still pending: full provider registry abstraction, dispatch mismatch guards, deeper provider/base URL preservation semantics, and real provider transports.
+  - Files implemented: `lib/ruby_pi/ai/models.rb`, `lib/ruby_pi/ai.rb`, `lib/ruby_pi/ai/providers/register_builtins.rb`.
+  - Tests to plan: `test/ruby_pi/ai/test_models.rb`, `test/ruby_pi/ai/test_registry.rb`, `test/ruby_pi/ai/test_api_registry.rb`.
 
-- [ ] Register built-in providers lazily.
-  - Scope: `require "ruby_pi"` must not load concrete provider modules or external SDKs; built-ins register lazy wrappers; concrete OpenAI/Together-compatible code loads only when dispatch invokes that transport.
-  - Files to plan: `lib/ruby_pi/ai/providers/register_builtins.rb`.
+- [x] Register built-ins lazily.
+  - Completed: `require "ruby_pi"` registers built-in OpenAI Responses and OpenAI-compatible Chat Completions transport wrappers without loading concrete provider SDKs; wrappers defer instantiation until dispatch.
+  - Transport status: wrappers intentionally point to unimplemented transports until Priority 5/6 provider work lands.
+  - Files implemented: `lib/ruby_pi/ai/providers/register_builtins.rb`, `lib/ruby_pi/ai.rb`.
   - Tests to plan: `test/ruby_pi/ai/test_lazy_loading.rb`.
 
-- [ ] Seed curated in-scope model metadata.
-  - Scope: OpenAI Responses and OpenAI-compatible Chat Completions metadata for spec-covered OpenAI models; Together metadata routed through OpenAI-compatible Chat Completions.
-  - Minimum OpenAI coverage: `gpt-4o-mini`, `gpt-4o`, `gpt-5`, `gpt-5-mini`, `gpt-5-nano`, `gpt-5.1`, `gpt-5.1-codex-max`, `gpt-5.2`, `gpt-5.2-codex`, `gpt-5.2-pro`, `gpt-5.3-codex`, `gpt-5.4`, `gpt-5.4-mini`, `gpt-5.4-nano`, `gpt-5.4-pro`, `gpt-5.5`, `gpt-5.5-pro`, `gpt-5-pro`.
-  - Minimum Together coverage: `moonshotai/Kimi-K2.6`, `openai/gpt-oss-120b`, `deepseek-ai/DeepSeek-V4-Pro`, `MiniMaxAI/MiniMax-M2.7`.
-  - Metadata fields: provider, API/transport, base URL, environment key names, context window, max tokens, pricing, modalities, cache compatibility, thinking-level map, OpenAI-compatible request-shape flags.
-  - Exact assertions: `gpt-5.4` and `gpt-5.4-mini` route to OpenAI Responses and map `off` to `none`; `gpt-5.5-pro` supports exactly `medium`, `high`, and `xhigh`; `gpt-5-mini` does not support `xhigh`; `gpt-5.1-codex-max` supports `xhigh`; `moonshotai/Kimi-K2.6` uses Together's base URL, context/max-token limits, pricing, image/text modalities, and Together compatibility flags.
-  - Add test-only/custom model metadata fixtures for custom base URLs, forced API paths, and routed concrete-model assertions without adding out-of-scope live provider support.
-  - Tests to plan: `test/ruby_pi/ai/providers/test_together_models.rb`, `test/ruby_pi/ai/test_supported_thinking_levels.rb`, `test/ruby_pi/ai/test_custom_model_metadata.rb`.
+- [x] Seed curated in-scope model metadata.
+  - Completed: curated OpenAI and Together model registrations cover the Priority 1 model set, including provider/API routing, base URLs, env key names, context/max-token limits, pricing, modalities, cache/compatibility flags, and thinking-level maps.
+  - Completed assertions: `gpt-5.4`/`gpt-5.4-mini` route to OpenAI Responses with `off` mapped to `none`; `gpt-5.5-pro` supports exactly `medium`, `high`, and `xhigh`; `gpt-5-mini` excludes `xhigh`; `gpt-5.1-codex-max` includes `xhigh`; `moonshotai/Kimi-K2.6` uses Together routing and compatibility metadata.
+  - Still pending: custom/test-only metadata fixtures for custom base URLs, forced API paths, and routed concrete-model assertions.
+  - Files implemented: `lib/ruby_pi/ai/providers/register_builtins.rb`.
+  - Tests implemented: `test/ruby_pi/ai/providers/test_together_models.rb`, `test/ruby_pi/ai/test_supported_thinking_levels.rb`.
+  - Tests to plan: `test/ruby_pi/ai/test_custom_model_metadata.rb`.
 
-- [ ] Add environment API-key lookup.
-  - Scope: explicit API key overrides plus provider env lookup; Together must use only `TOGETHER_API_KEY`; OpenAI must use the OpenAI key path used by provider dispatch.
-  - Tests that mutate `ENV` must restore original values, especially `TOGETHER_API_KEY` and `PI_CACHE_RETENTION`.
-  - Files to plan: `lib/ruby_pi/ai/env_api_keys.rb`.
-  - Tests to plan: `test/ruby_pi/ai/test_env_api_keys.rb`.
+- [x] Add environment API-key lookup.
+  - Completed: provider env lookup exists; OpenAI uses `OPENAI_API_KEY`; Together uses only `TOGETHER_API_KEY`; empty values are ignored; env-mutating tests restore originals.
+  - Still pending: provider transport integration with explicit API-key overrides.
+  - Files implemented: `lib/ruby_pi/ai/env_api_keys.rb`, `lib/ruby_pi/ai.rb`.
+  - Tests implemented: `test/ruby_pi/ai/test_env_api_keys.rb`.
 
-- [ ] Implement supported thinking-level and reasoning-option resolution.
-  - Scope: canonical ordering `off`, `minimal`, `low`, `medium`, `high`, `xhigh`; omit nil mappings; models without reasoning expose only `off`; capture OpenAI Responses default-reasoning maps for off-as-`none` versus off-as-nil models; pass `xhigh` through to providers and normalize unsupported-provider errors.
-  - Tests to plan: `test/ruby_pi/ai/test_supported_thinking_levels.rb`, `test/ruby_pi/ai/providers/test_openai_responses_defaults.rb`, provider-specific xhigh tests after transports exist.
+- [x] Implement supported thinking-level resolution.
+  - Completed: model-backed `supported_thinking_levels` returns canonical order `off`, `minimal`, `low`, `medium`, `high`, `xhigh` while omitting nil mappings and reflecting model-specific `xhigh` support.
+  - Still pending: provider request reasoning-option serialization, OpenAI Responses default-reasoning payload tests, `xhigh` provider pass-through, and normalized unsupported-provider errors after transports exist.
+  - Files implemented: `lib/ruby_pi/ai.rb`, `lib/ruby_pi/ai/providers/register_builtins.rb`.
+  - Tests implemented: `test/ruby_pi/ai/test_supported_thinking_levels.rb`.
+  - Tests to plan: `test/ruby_pi/ai/providers/test_openai_responses_defaults.rb`, provider-specific xhigh tests after transports exist.
 
 ## Priority 2: Shared Utilities
 
